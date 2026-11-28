@@ -1,4 +1,4 @@
-#include <AboutWindow.h>
+#include <private/interface/AboutWindow.h>	// public only after R1/beta6
 #include <Application.h>
 #include <Directory.h>
 

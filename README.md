@@ -4,15 +4,28 @@ A native front end for QEMU on Renku OS and Haiku, with NVMM hardware
 acceleration (Intel VT-x / AMD SVM through the NVMM driver). Make machines, start
 them, shut them down: QEMU shows each one in its own window.
 
-![PowerVM's main window](screenshots/main-window.png)
-![The machine settings window](screenshots/settings.png)
+## Screenshots
+
+![PowerVM's main window](docs/screenshots/haiku-main-window.png)
+
+The main window on Renku OS: the machine list and the selected machine's hardware.
+
+![The machine settings window](docs/screenshots/haiku-settings.png)
+
+A machine's settings, System tab.
 
 ## Needs
 
-- Renku OS (or a Haiku nightly) with the NVMM driver: `/dev/misc/nvmm`. Without it,
-  machines still run, emulated (much slower).
-- QEMU from HaikuPorts: `pkgman install qemu` (8.2.2 rev 6 or newer is built with NVMM).
-- Only x86_64 guests are accelerated, on an x86_64 host.
+- Haiku R1/beta6 or Renku OS, x86_64, with the NVMM driver (`/dev/misc/nvmm`; both
+  have it). Without it, machines still run, emulated (much slower).
+- QEMU from HaikuPorts (8.2.2 rev 6 or newer is built with NVMM). The package installs
+  it.
+- Only x86_64 guests are accelerated, on an x86_64 host. There's no arm64 package: NVMM
+  is x86 only and Renku's arm64 ports have no QEMU.
+
+## Install
+
+    pkgman install ./powervm-0.1.0-1-x86_64.hpkg
 
 ## Use
 
@@ -49,7 +62,7 @@ On Renku or Haiku with `gcc` and the system headers (`haiku_devel`):
 | Platform | State |
 |---|---|
 | Renku OS nightly build00103, x86_64 | Builds; New, Settings, Start, Shut down, Power off tested in a QEMU/KVM VM with nested VT-x. A UEFI machine with NVMe, VMware SVGA, AC'97 and RTL8139 boots Renku's installer (emulated). NVMM starts ("accelerator is operational"), but the guest then stalls at a blank desktop; emulated, it boots. Not yet tried on real hardware. |
-| Haiku R1/beta6 | Not supported: beta6 has no NVMM. |
+| Haiku R1/beta6, x86_64 | Release package built and tested here; see the release notes. |
 
 Not done yet: snapshots, port forwarding, USB passthrough, shared folders, a second
 hard disk, an embedded guest display. Sound plays but can't record: QEMU's Haiku audio

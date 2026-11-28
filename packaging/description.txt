@@ -1,0 +1,3 @@
+PowerVM is a native front end for QEMU. It makes virtual machines, starts them and shuts them down, with NVMM hardware acceleration where the system has it (Intel VT-x or AMD SVM).
+
+Each machine's hardware is set in five tabs: memory, processors, chipset, BIOS or UEFI, boot order, graphics adapter, disk controller, optical disc, sound card and network adapter. QEMU shows each running machine in its own window.
