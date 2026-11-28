@@ -6,6 +6,8 @@
 
 #include "Machine.h"
 
+class BBitmap;
+class BBox;
 class BButton;
 class BListView;
 class BMenuItem;
@@ -22,13 +24,21 @@ enum {
 	MSG_MACHINE_SAVED = 'msav',	// "name"
 };
 
+// The rows of the details pane.
+enum {
+	ROW_MEMORY, ROW_PROCESSORS, ROW_CHIPSET, ROW_FIRMWARE, ROW_BOOT, ROW_ACCELERATION,
+	ROW_GRAPHICS, ROW_DISK, ROW_DISC, ROW_SOUND, ROW_NETWORK, ROW_COUNT
+};
+
 class MainWindow : public BWindow {
 public:
 						MainWindow();
+						~MainWindow() override;
 	void				MessageReceived(BMessage* message) override;
 	bool				QuitRequested() override;
 
 private:
+	BBox*				Section(const char* title, int first, int last);
 	void				Reload(const char* select = nullptr);
 	Machine*			Selected();
 	Machine*			Find(const char* name);
@@ -36,12 +46,12 @@ private:
 	void				MoveToTrash(Machine& machine);
 
 	std::vector<Machine> fMachines;
+	BBitmap*			fMachineIcon;
 	BListView*			fList;
-	BStringView*		fMemory;
-	BStringView*		fProcessors;
-	BStringView*		fDisc;
-	BStringView*		fAcceleration;
-	BStringView*		fState;
+	BStringView*		fTitle;
+	BStringView*		fSubtitle;
+	std::vector<BBox*>	fSections;
+	BStringView*		fValues[ROW_COUNT];
 	BButton*			fSettingsButton;
 	BButton*			fStartButton;
 	BButton*			fShutDownButton;

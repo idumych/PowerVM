@@ -7,7 +7,7 @@ RDEF     := PowerVM.rdef
 CXX      ?= g++
 CXXFLAGS ?= -O2 -g
 override CXXFLAGS += -std=c++17 -Wall -Wno-multichar -Isrc
-SRCS     := src/App.cpp src/MainWindow.cpp src/MachineWindow.cpp src/Machine.cpp \
+SRCS     := src/App.cpp src/MainWindow.cpp src/MachineWindow.cpp src/Machine.cpp src/Icons.cpp \
             src/QemuArgs.cpp
 LIBS     := -lbe -ltracker -lnetwork
 INSTALL_DIR := $(shell finddir B_USER_NONPACKAGED_DIRECTORY 2>/dev/null)/apps

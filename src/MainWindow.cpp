@@ -2,6 +2,8 @@
 
 #include <Alert.h>
 #include <Application.h>
+#include <Bitmap.h>
+#include <Box.h>
 #include <Button.h>
 #include <Directory.h>
 #include <Entry.h>
@@ -13,10 +15,14 @@
 #include <MenuItem.h>
 #include <Node.h>
 #include <ScrollView.h>
+#include <SeparatorView.h>
+#include <SplitView.h>
 #include <StringView.h>
 
 #include <algorithm>
+#include <math.h>
 
+#include "Icons.h"
 #include "MachineWindow.h"
 
 
@@ -39,10 +45,142 @@ ShowError(const char* text)
 }
 
 
+static BString
+MemoryText(int megabytes)
+{
+	BString text;
+	if (megabytes >= 1024 && megabytes % 1024 == 0)
+		text.SetToFormat("%d GiB", megabytes / 1024);
+	else
+		text.SetToFormat("%d MiB", megabytes);
+	return text;
+}
+
+
+static BString
+SizeText(off_t bytes)
+{
+	BString text;
+	if (bytes >= 1024LL * 1024 * 1024)
+		text.SetToFormat("%.1f GiB", bytes / (1024.0 * 1024 * 1024));
+	else
+		text.SetToFormat("%.0f MiB", ceil(bytes / (1024.0 * 1024)));
+	return text;
+}
+
+
+static rgb_color
+Mix(rgb_color a, rgb_color b, float amount)
+{
+	return make_color(a.red + (b.red - a.red) * amount, a.green + (b.green - a.green) * amount,
+		a.blue + (b.blue - a.blue) * amount);
+}
+
+
+// A machine in the list: icon, name in bold, state and size underneath.
+class MachineItem : public BListItem {
+public:
+	MachineItem(const Machine& m, const BBitmap* icon)
+		:
+		fName(m.config.name.c_str()),
+		fRunning(m.Running()),
+		fIcon(icon)
+	{
+		fSummary.SetToFormat("%s  ·  %s  ·  %d %s", m.Running() ? "Running" : "Powered off",
+			MemoryText(m.config.memoryMB).String(), m.config.cpus,
+			m.config.cpus == 1 ? "CPU" : "CPUs");
+	}
+
+	void Update(BView* owner, const BFont* font) override
+	{
+		BListItem::Update(owner, font);
+		font_height height;
+		font->GetHeight(&height);
+		fLine = ceilf(height.ascent + height.descent + height.leading);
+		fAscent = ceilf(height.ascent);
+		float iconSize = fIcon != nullptr ? fIcon->Bounds().Height() + 1 : 0;
+		SetHeight(std::max(fLine * 2 + 4, iconSize) + 14);
+	}
+
+	void DrawItem(BView* owner, BRect frame, bool) override
+	{
+		rgb_color background = ui_color(IsSelected()
+			? B_LIST_SELECTED_BACKGROUND_COLOR : B_LIST_BACKGROUND_COLOR);
+		rgb_color text = ui_color(IsSelected()
+			? B_LIST_SELECTED_ITEM_TEXT_COLOR : B_LIST_ITEM_TEXT_COLOR);
+		owner->SetHighColor(background);
+		owner->FillRect(frame);
+		owner->SetHighColor(Mix(background, text, 0.12f));
+		owner->StrokeLine(frame.LeftBottom(), frame.RightBottom());
+
+		float x = frame.left + 8;
+		if (fIcon != nullptr) {
+			BRect icon = fIcon->Bounds();
+			BPoint where(x, floorf(frame.top + (frame.Height() - icon.Height()) / 2));
+			owner->SetDrawingMode(B_OP_ALPHA);
+			owner->SetBlendingMode(B_PIXEL_ALPHA, B_ALPHA_OVERLAY);
+			owner->DrawBitmap(fIcon, where);
+			if (fRunning) {
+				float r = ceilf(icon.Width() / 6);
+				BPoint dot = where + BPoint(icon.Width() - r, icon.Height() - r);
+				owner->SetHighColor(background);
+				owner->FillEllipse(dot, r + 1.5f, r + 1.5f);
+				owner->SetHighColor(66, 170, 74);
+				owner->FillEllipse(dot, r, r);
+			}
+			x += icon.Width() + 10;
+		}
+		owner->SetDrawingMode(B_OP_OVER);
+
+		float width = frame.right - x - 6;
+		float top = floorf(frame.top + (frame.Height() - fLine * 2 - 4) / 2);
+		BFont font(be_bold_font);
+		owner->SetFont(&font);
+		owner->SetHighColor(text);
+		BString name(fName);
+		font.TruncateString(&name, B_TRUNCATE_END, width);
+		owner->DrawString(name, BPoint(x, top + fAscent));
+		owner->SetFont(be_plain_font);
+		owner->SetHighColor(fRunning && !IsSelected() ? make_color(30, 130, 44)
+			: Mix(background, text, 0.65f));
+		BString summary(fSummary);
+		be_plain_font->TruncateString(&summary, B_TRUNCATE_END, width);
+		owner->DrawString(summary, BPoint(x, top + fLine + 4 + fAscent));
+	}
+
+private:
+	BString			fName;
+	BString			fSummary;
+	bool			fRunning;
+	const BBitmap*	fIcon;
+	float			fLine = 0;
+	float			fAscent = 0;
+};
+
+
+static const char* kRowLabels[ROW_COUNT] = {
+	"Memory:", "Processors:", "Chipset:", "Firmware:", "Boot order:", "Acceleration:",
+	"Graphics:", "Hard disk:", "Optical disc:", "Sound card:", "Adapter:"
+};
+
+
+static BButton*
+ToolbarButton(const char* label, uint32 what, IconKind icon)
+{
+	BButton* button = new BButton(label, new BMessage(what));
+	BBitmap* bitmap = MakeIcon(icon, ToolbarIconSize());
+	button->SetIcon(bitmap);
+	delete bitmap;
+	button->SetFlat(true);
+	return button;
+}
+
+
 MainWindow::MainWindow()
 	:
-	BWindow(BRect(100, 100, 640, 420), "PowerVM", B_TITLED_WINDOW,
-		B_AUTO_UPDATE_SIZE_LIMITS | B_QUIT_ON_WINDOW_CLOSE)
+	BWindow(BRect(100, 100, 860, 620), "PowerVM", B_TITLED_WINDOW,
+		B_AUTO_UPDATE_SIZE_LIMITS | B_QUIT_ON_WINDOW_CLOSE),
+	fMachineIcon(AppIcon(32))
 {
 	BMenuBar* menuBar = new BMenuBar("menu");
 	BMenu* menu = new BMenu("File");
@@ -66,51 +204,65 @@ MainWindow::MainWindow()
 	menu->AddItem(fTrashItem = new BMenuItem("Move to Trash", new BMessage(MSG_TRASH), 'T'));
 	menuBar->AddItem(menu);
 
+	fSettingsButton = ToolbarButton("Settings" B_UTF8_ELLIPSIS, MSG_SETTINGS, ICON_SETTINGS);
+	fStartButton = ToolbarButton("Start", MSG_START, ICON_START);
+	fShutDownButton = ToolbarButton("Shut down", MSG_SHUT_DOWN, ICON_SHUT_DOWN);
+
 	fList = new BListView("machines");
 	fList->SetSelectionMessage(new BMessage(MSG_SELECTED));
 	fList->SetInvocationMessage(new BMessage(MSG_START));
-	BScrollView* scroll = new BScrollView("scroll", fList, 0, false, true);
-	scroll->SetExplicitMinSize(BSize(180, 160));
+	BScrollView* scroll = new BScrollView("scroll", fList, 0, false, true, B_NO_BORDER);
+	scroll->SetExplicitMinSize(BSize(be_plain_font->Size() * 20, B_SIZE_UNSET));
+	scroll->SetExplicitPreferredSize(BSize(be_plain_font->Size() * 20, B_SIZE_UNSET));
 
-	fMemory = new BStringView("memory", "");
-	fProcessors = new BStringView("processors", "");
-	fDisc = new BStringView("disc", "");
-	fAcceleration = new BStringView("acceleration", "");
-	fState = new BStringView("state", "");
-	fDisc->SetTruncation(B_TRUNCATE_MIDDLE);
-	fDisc->SetExplicitMinSize(BSize(120, B_SIZE_UNSET));
+	fTitle = new BStringView("title", "");
+	BFont font(be_bold_font);
+	font.SetSize(be_bold_font->Size() * 1.6f);
+	fTitle->SetFont(&font);
+	fSubtitle = new BStringView("subtitle", "");
+	fSubtitle->SetHighUIColor(B_PANEL_TEXT_COLOR, B_LIGHTEN_1_TINT);
 
-	fSettingsButton = new BButton("Settings" B_UTF8_ELLIPSIS, new BMessage(MSG_SETTINGS));
-	fStartButton = new BButton("Start", new BMessage(MSG_START));
-	fShutDownButton = new BButton("Shut down", new BMessage(MSG_SHUT_DOWN));
+	for (int i = 0; i < ROW_COUNT; i++) {
+		fValues[i] = new BStringView(kRowLabels[i], "");
+		fValues[i]->SetExplicitMaxSize(BSize(B_SIZE_UNLIMITED, B_SIZE_UNSET));
+	}
+	// Only the disc's file name can get long enough to need cutting.
+	fValues[ROW_DISC]->SetTruncation(B_TRUNCATE_MIDDLE);
+	fValues[ROW_DISC]->SetExplicitMinSize(BSize(be_plain_font->Size() * 8, B_SIZE_UNSET));
+
+	BView* details = new BView("details", 0);
+	BLayoutBuilder::Group<>(details, B_VERTICAL)
+		.SetInsets(B_USE_WINDOW_SPACING)
+		.AddGroup(B_VERTICAL, 0)
+			.Add(fTitle)
+			.Add(fSubtitle)
+		.End()
+		.AddGrid(B_USE_DEFAULT_SPACING, B_USE_DEFAULT_SPACING)
+			.Add(Section("System", ROW_MEMORY, ROW_ACCELERATION), 0, 0, 1, 2)
+			.Add(Section("Display", ROW_GRAPHICS, ROW_GRAPHICS), 1, 0)
+			.Add(Section("Audio", ROW_SOUND, ROW_SOUND), 1, 1)
+			.Add(Section("Storage", ROW_DISK, ROW_DISC), 0, 2)
+			.Add(Section("Network", ROW_NETWORK, ROW_NETWORK), 1, 2)
+			.SetColumnWeight(0, 3)
+			.SetColumnWeight(1, 2)
+		.End()
+		.AddGlue();
 
 	BLayoutBuilder::Group<>(this, B_VERTICAL, 0)
 		.Add(menuBar)
-		.AddGroup(B_VERTICAL)
-			.SetInsets(B_USE_WINDOW_SPACING)
-			.AddGroup(B_HORIZONTAL)
-				.Add(scroll, 1)
-				.AddGrid(B_USE_DEFAULT_SPACING, B_USE_SMALL_SPACING, 2)
-					.Add(new BStringView("l1", "Memory:"), 0, 0)
-					.Add(fMemory, 1, 0)
-					.Add(new BStringView("l2", "Processors:"), 0, 1)
-					.Add(fProcessors, 1, 1)
-					.Add(new BStringView("l3", "Optical disc:"), 0, 2)
-					.Add(fDisc, 1, 2)
-					.Add(new BStringView("l4", "Acceleration:"), 0, 3)
-					.Add(fAcceleration, 1, 3)
-					.Add(new BStringView("l5", "State:"), 0, 4)
-					.Add(fState, 1, 4)
-					.AddGlue(0, 5, 2)
-				.End()
-			.End()
-			.AddGroup(B_HORIZONTAL)
-				.Add(new BButton("New" B_UTF8_ELLIPSIS, new BMessage(MSG_NEW)))
-				.Add(fSettingsButton)
-				.AddGlue()
-				.Add(fShutDownButton)
-				.Add(fStartButton)
-			.End()
+		.AddGroup(B_HORIZONTAL, B_USE_SMALL_SPACING)
+			.SetInsets(B_USE_SMALL_SPACING)
+			.Add(ToolbarButton("New" B_UTF8_ELLIPSIS, MSG_NEW, ICON_NEW))
+			.Add(fSettingsButton)
+			.Add(new BSeparatorView(B_VERTICAL))
+			.Add(fStartButton)
+			.Add(fShutDownButton)
+			.AddGlue()
+		.End()
+		.Add(new BSeparatorView(B_HORIZONTAL))
+		.AddSplit(B_HORIZONTAL, 0)
+			.Add(scroll, 0)
+			.Add(details, 1)
 		.End();
 
 	BFile file(SettingsPath().Path(), B_READ_ONLY);
@@ -124,6 +276,36 @@ MainWindow::MainWindow()
 		CenterOnScreen();
 
 	Reload();
+}
+
+
+MainWindow::~MainWindow()
+{
+	for (int32 i = fList->CountItems(); i-- > 0;)
+		delete fList->RemoveItem(i);
+	delete fMachineIcon;
+}
+
+
+BBox*
+MainWindow::Section(const char* title, int first, int last)
+{
+	BBox* box = new BBox(title);
+	box->SetLabel(title);
+	BGridView* grid = new BGridView(B_USE_DEFAULT_SPACING, B_USE_SMALL_SPACING);
+	BLayoutBuilder::Grid<> builder(grid);
+	builder.SetInsets(B_USE_DEFAULT_SPACING, B_USE_SMALL_SPACING, B_USE_DEFAULT_SPACING,
+		B_USE_DEFAULT_SPACING);
+	for (int row = first; row <= last; row++) {
+		BStringView* label = new BStringView(nullptr, kRowLabels[row]);
+		label->SetHighUIColor(B_PANEL_TEXT_COLOR, B_LIGHTEN_1_TINT);
+		builder.Add(label, 0, row - first).Add(fValues[row], 1, row - first);
+	}
+	builder.SetColumnWeight(1, 1);
+	builder.AddGlue(0, last - first + 1, 2);
+	box->AddChild(grid);
+	fSections.push_back(box);
+	return box;
 }
 
 
@@ -166,10 +348,7 @@ MainWindow::Reload(const char* select)
 	for (int32 i = fList->CountItems(); i-- > 0;)
 		delete fList->RemoveItem(i);
 	for (size_t i = 0; i < fMachines.size(); i++) {
-		BString label(fMachines[i].config.name.c_str());
-		if (fMachines[i].Running())
-			label << " (running)";
-		fList->AddItem(new BStringItem(label));
+		fList->AddItem(new MachineItem(fMachines[i], fMachineIcon));
 		if (selected == fMachines[i].config.name.c_str())
 			fList->Select(i);
 	}
@@ -212,20 +391,42 @@ MainWindow::Update()
 	fSettingsButton->SetEnabled(m != nullptr && !running);
 	fTrashItem->SetEnabled(m != nullptr && !running);
 
+	for (BBox* box : fSections) {
+		if (box->IsHidden(box) != (m == nullptr))
+			m == nullptr ? box->Hide() : box->Show();
+	}
 	if (m == nullptr) {
-		for (BStringView* view : { fMemory, fProcessors, fDisc, fAcceleration, fState })
-			view->SetText("");
+		fTitle->SetText(fMachines.empty() ? "No machines yet" : "");
+		fSubtitle->SetText(fMachines.empty()
+			? "Click New" B_UTF8_ELLIPSIS " to make your first virtual machine." : "");
 		return;
 	}
+
+	const MachineConfig& c = m->config;
+	fTitle->SetText(c.name.c_str());
+	fSubtitle->SetText(running ? "Running" : "Powered off");
+
 	BString text;
-	text.SetToFormat("%d MiB", m->config.memoryMB);
-	fMemory->SetText(text);
-	text.SetToFormat("%d", m->config.cpus);
-	fProcessors->SetText(text);
-	fDisc->SetText(m->config.cdrom.empty() ? "None" : BPath(m->config.cdrom.c_str()).Leaf());
-	fAcceleration->SetText(m->config.nvmm && NvmmAvailable() ? "NVMM"
+	fValues[ROW_MEMORY]->SetText(MemoryText(c.memoryMB));
+	text.SetToFormat("%d", c.cpus);
+	fValues[ROW_PROCESSORS]->SetText(text);
+	fValues[ROW_CHIPSET]->SetText(LabelFor(kChipsets, c.chipset));
+	fValues[ROW_FIRMWARE]->SetText(c.uefi ? "UEFI" : "BIOS");
+	fValues[ROW_BOOT]->SetText(c.bootFromDisc ? "Optical disc, hard disk"
+		: "Hard disk, optical disc");
+	fValues[ROW_ACCELERATION]->SetText(c.nvmm && NvmmAvailable() ? "NVMM (hardware)"
 		: "None (emulated, slower)");
-	fState->SetText(running ? "Running" : "Off");
+	fValues[ROW_GRAPHICS]->SetText(LabelFor(kGraphics, c.graphics));
+	off_t size = 0;
+	BEntry(c.disk.c_str()).GetSize(&size);
+	text.SetToFormat("%s, %s in use", LabelFor(kDiskBuses, c.diskBus), SizeText(size).String());
+	fValues[ROW_DISK]->SetText(text);
+	fValues[ROW_DISC]->SetText(c.cdrom.empty() ? "Empty" : BPath(c.cdrom.c_str()).Leaf());
+	fValues[ROW_SOUND]->SetText(LabelFor(kSoundCards, c.sound));
+	text = LabelFor(kNetworks, c.network);
+	if (c.network != "none")
+		text << ", NAT";
+	fValues[ROW_NETWORK]->SetText(text);
 }
 
 
@@ -273,7 +474,10 @@ MainWindow::MessageReceived(BMessage* message)
 		case MSG_START:
 			if (m != nullptr && !m->Running()) {
 				status_t status = StartMachine(*m, BMessenger(this));
-				if (status != B_OK) {
+				if (status == B_ENTRY_NOT_FOUND && m->config.uefi)
+					ShowError("The UEFI firmware is missing. Reinstall QEMU, or switch the "
+						"machine to BIOS in its settings.");
+				else if (status != B_OK) {
 					BString text("Could not start QEMU: ");
 					text << strerror(status);
 					ShowError(text);

@@ -71,6 +71,15 @@ LoadMachine(const BPath& dir, Machine& m)
 	m.config.cpus = settings.GetInt32("cpus", 2);
 	m.config.cdrom = settings.GetString("cdrom", "");
 	m.config.nvmm = settings.GetBool("nvmm", true);
+	MachineConfig defaults;
+	m.config.chipset = settings.GetString("chipset", defaults.chipset.c_str());
+	m.config.uefi = settings.GetBool("uefi", defaults.uefi);
+	m.config.bootFromDisc = settings.GetBool("boot disc", defaults.bootFromDisc);
+	m.config.graphics = settings.GetString("graphics", defaults.graphics.c_str());
+	m.config.diskBus = settings.GetString("disk bus", defaults.diskBus.c_str());
+	m.config.sound = settings.GetString("sound", defaults.sound.c_str());
+	m.config.network = settings.GetString("network", defaults.network.c_str());
+	m.config.usbTablet = settings.GetBool("usb tablet", defaults.usbTablet);
 	BPath disk(dir);
 	disk.Append(kDiskFile);
 	m.config.disk = disk.Path();
@@ -86,6 +95,14 @@ SaveMachine(const Machine& m)
 	settings.AddInt32("cpus", m.config.cpus);
 	settings.AddString("cdrom", m.config.cdrom.c_str());
 	settings.AddBool("nvmm", m.config.nvmm);
+	settings.AddString("chipset", m.config.chipset.c_str());
+	settings.AddBool("uefi", m.config.uefi);
+	settings.AddBool("boot disc", m.config.bootFromDisc);
+	settings.AddString("graphics", m.config.graphics.c_str());
+	settings.AddString("disk bus", m.config.diskBus.c_str());
+	settings.AddString("sound", m.config.sound.c_str());
+	settings.AddString("network", m.config.network.c_str());
+	settings.AddBool("usb tablet", m.config.usbTablet);
 
 	BPath path(m.dir);
 	path.Append(kSettingsFile);
@@ -158,6 +175,33 @@ CreateMachine(Machine& m, int diskGiB, BString& error)
 status_t
 StartMachine(Machine& m, const BMessenger& target)
 {
+	if (m.config.uefi) {
+		// QEMU's edk2 firmware; each machine keeps its own copy of the variables.
+		BPath data;
+		find_directory(B_SYSTEM_DATA_DIRECTORY, &data);
+		BPath code(data.Path(), "qemu/edk2-x86_64-code.fd");
+		BPath vars(m.dir.Path(), "efivars.fd");
+		if (!BEntry(code.Path()).Exists())
+			return B_ENTRY_NOT_FOUND;
+		if (!BEntry(vars.Path()).Exists()) {
+			BFile from(BPath(data.Path(), "qemu/edk2-i386-vars.fd").Path(), B_READ_ONLY);
+			BFile to(vars.Path(), B_WRITE_ONLY | B_CREATE_FILE | B_FAIL_IF_EXISTS);
+			char buffer[65536];
+			ssize_t got;
+			status_t status = from.InitCheck() == B_OK ? to.InitCheck() : from.InitCheck();
+			while (status == B_OK && (got = from.Read(buffer, sizeof(buffer))) > 0) {
+				if (to.Write(buffer, got) != got)
+					status = B_IO_ERROR;
+			}
+			if (status != B_OK) {
+				unlink(vars.Path());
+				return status;
+			}
+		}
+		m.config.firmwareCode = code.Path();
+		m.config.firmwareVars = vars.Path();
+	}
+
 	static int32 sCount = 0;
 	m.monitor.SetToFormat("/tmp/powervm-%d-%d.monitor", (int)getpid(),
 		(int)atomic_add(&sCount, 1));
