@@ -1,0 +1,12 @@
+{
+  "name": "PowerVM",
+  "title": ["Virtual machines,", "native and fast."],
+  "subtitle": ["A native QEMU front end for Renku OS and Haiku,", "with NVMM hardware acceleration."],
+  "chips": [["Renku OS", ".hpkg"], ["Haiku", ".hpkg"], ["QEMU", "front end"], ["NVMM", "VT-x · SVM"]],
+  "footer": "make  ·  start  ·  shut down",
+  "style": "beos",
+  "cards": [
+    {"path": "../screenshots/haiku-settings.png", "caption": "Machine settings", "crop": [0, 22, 521, 511], "x": 600, "y": 60, "width": 330, "angle": 3},
+    {"path": "../screenshots/haiku-main-window.png", "caption": "PowerVM", "crop": [0, 22, 771, 555], "x": 830, "y": 245, "width": 410, "angle": -3}
+  ]
+}

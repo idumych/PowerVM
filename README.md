@@ -1,5 +1,7 @@
 # PowerVM
 
+![PowerVM: Virtual machines, native and fast. Screenshots of the machine settings and the main window](docs/hero.png)
+
 A native front end for QEMU on Renku OS and Haiku, with NVMM hardware
 acceleration (Intel VT-x / AMD SVM through the NVMM driver). Make machines, start
 them, shut them down: QEMU shows each one in its own window.
